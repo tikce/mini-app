@@ -2,6 +2,8 @@ name: Build APK
 on:
   push:
   workflow_dispatch:
+permissions:
+  contents: write
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -409,4 +411,3 @@ jobs:
                   lpTok.topMargin = dp(10);
                   c2.addView(tok, lpTok);
                   Button coller = bouton("Coller", false);
-                  Button activ

@@ -17,6 +17,7 @@ jobs:
       - name: Creer le projet
         run: |
           mkdir -p app/src/main/java/com/raiji/test
+          mkdir -p app/src/main/res/drawable
           cat > settings.gradle << 'EOF'
           pluginManagement {
               repositories { google(); mavenCentral(); gradlePluginPortal() }
@@ -24,7 +25,7 @@ jobs:
           dependencyResolutionManagement {
               repositories { google(); mavenCentral() }
           }
-          rootProject.name = 'MiniApp'
+          rootProject.name = 'RaijiNet'
           include ':app'
           EOF
           cat > build.gradle << 'EOF'
@@ -39,16 +40,50 @@ jobs:
                   applicationId 'com.raiji.test'
                   minSdk 21
                   targetSdk 34
-                  versionCode 1
-                  versionName '1.0'
+                  versionCode 2
+                  versionName '1.1'
               }
           }
+          EOF
+          cat > app/src/main/res/drawable/ic_logo.xml << 'EOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <vector xmlns:android="http://schemas.android.com/apk/res/android"
+              android:width="108dp"
+              android:height="108dp"
+              android:viewportWidth="108"
+              android:viewportHeight="108">
+              <path
+                  android:fillColor="#0B1F3A"
+                  android:pathData="M24,0 H84 A24,24 0 0 1 108,24 V84 A24,24 0 0 1 84,108 H24 A24,24 0 0 1 0,84 V24 A24,24 0 0 1 24,0 Z"/>
+              <path
+                  android:strokeColor="#22D3A6"
+                  android:strokeWidth="6"
+                  android:strokeLineCap="round"
+                  android:pathData="M42.7,60.7 A16,16 0 0 1 65.3,60.7"/>
+              <path
+                  android:strokeColor="#22D3A6"
+                  android:strokeWidth="6"
+                  android:strokeLineCap="round"
+                  android:pathData="M32.8,50.8 A30,30 0 0 1 75.2,50.8"/>
+              <path
+                  android:strokeColor="#22D3A6"
+                  android:strokeWidth="6"
+                  android:strokeLineCap="round"
+                  android:pathData="M22.9,40.9 A44,44 0 0 1 85.1,40.9"/>
+              <path
+                  android:fillColor="#22D3A6"
+                  android:pathData="M49,76 a5,5 0 1,0 10,0 a5,5 0 1,0 -10,0 Z"/>
+          </vector>
           EOF
           cat > app/src/main/AndroidManifest.xml << 'EOF'
           <?xml version="1.0" encoding="utf-8"?>
           <manifest xmlns:android="http://schemas.android.com/apk/res/android">
               <uses-permission android:name="android.permission.INTERNET"/>
-              <application android:label="Mini App Raiji" android:usesCleartextTraffic="true" android:theme="@android:style/Theme.DeviceDefault.Light">
+              <application
+                  android:label="Raiji Net"
+                  android:icon="@drawable/ic_logo"
+                  android:usesCleartextTraffic="true"
+                  android:theme="@android:style/Theme.Material.NoActionBar">
                   <activity android:name=".MainActivity" android:exported="true">
                       <intent-filter>
                           <action android:name="android.intent.action.MAIN"/>
@@ -62,69 +97,215 @@ jobs:
           package com.raiji.test;
           import android.app.Activity;
           import android.content.*;
+          import android.graphics.Color;
+          import android.graphics.Typeface;
+          import android.graphics.drawable.GradientDrawable;
           import android.os.Bundle;
           import android.provider.Settings;
+          import android.view.Gravity;
           import android.view.View;
           import android.widget.*;
+          import org.json.JSONObject;
           import java.io.*;
           import java.net.*;
+
           public class MainActivity extends Activity {
               static final String SERVEUR = "http://127.0.0.1:8080";
+              static final int FOND = Color.parseColor("#0B1F3A");
+              static final int CARTE = Color.parseColor("#14305A");
+              static final int VERT = Color.parseColor("#22D3A6");
+              static final int ROUGE = Color.parseColor("#FF6B6B");
+              static final int ORANGE = Color.parseColor("#FFB020");
+              static final int GRIS = Color.parseColor("#9FB3CC");
+
+              String id;
+              SharedPreferences sp;
+              TextView statut, detail, expire;
+              EditText tok;
+
+              int dp(int v) { return (int) (v * getResources().getDisplayMetrics().density); }
+
+              GradientDrawable fond(int couleur, int rayon) {
+                  GradientDrawable g = new GradientDrawable();
+                  g.setColor(couleur);
+                  g.setCornerRadius(dp(rayon));
+                  return g;
+              }
+
+              LinearLayout carte() {
+                  LinearLayout c = new LinearLayout(this);
+                  c.setOrientation(LinearLayout.VERTICAL);
+                  c.setBackground(fond(CARTE, 16));
+                  c.setPadding(dp(18), dp(16), dp(18), dp(16));
+                  LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+                  lp.topMargin = dp(14);
+                  c.setLayoutParams(lp);
+                  return c;
+              }
+
+              TextView texte(String s, int taille, int couleur, boolean gras) {
+                  TextView t = new TextView(this);
+                  t.setText(s);
+                  t.setTextSize(taille);
+                  t.setTextColor(couleur);
+                  if (gras) t.setTypeface(null, Typeface.BOLD);
+                  return t;
+              }
+
+              Button bouton(String s) {
+                  Button b = new Button(this);
+                  b.setText(s);
+                  b.setAllCaps(false);
+                  b.setTextColor(FOND);
+                  b.setTextSize(16);
+                  b.setBackground(fond(VERT, 12));
+                  LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, dp(48));
+                  lp.topMargin = dp(10);
+                  b.setLayoutParams(lp);
+                  return b;
+              }
+
+              void afficher(final String s, final int couleur, final String d, final String e) {
+                  runOnUiThread(new Runnable() {
+                      public void run() {
+                          statut.setText(s);
+                          statut.setTextColor(couleur);
+                          detail.setText(d);
+                          expire.setText(e);
+                      }
+                  });
+              }
+
+              void verifier(final String token) {
+                  if (token.length() == 0) {
+                      afficher("AUCUN TOKEN", ORANGE, "Colle ton token ci-dessous pour activer ton accès.", "");
+                      return;
+                  }
+                  afficher("Vérification...", GRIS, "", "");
+                  new Thread(new Runnable() {
+                      public void run() {
+                          String s = "";
+                          String d = "";
+                          String e = "";
+                          int couleur = GRIS;
+                          try {
+                              String u = SERVEUR + "/verifier?device=" + URLEncoder.encode(id, "UTF-8")
+                                      + "&token=" + URLEncoder.encode(token, "UTF-8");
+                              HttpURLConnection c = (HttpURLConnection) new URL(u).openConnection();
+                              c.setConnectTimeout(5000);
+                              c.setReadTimeout(5000);
+                              BufferedReader r = new BufferedReader(new InputStreamReader(c.getInputStream(), "UTF-8"));
+                              JSONObject j = new JSONObject(r.readLine());
+                              String st = j.optString("statut");
+                              if (st.equals("VALIDE")) {
+                                  s = "ACTIF";
+                                  couleur = VERT;
+                                  d = j.optInt("jours_restants") + " jour(s) restant(s)";
+                                  String nom = j.optString("nom", "");
+                                  if (nom.length() > 0) d = "Bonjour " + nom + "\n" + d;
+                                  e = "Expire le " + j.optString("expire");
+                              } else if (st.equals("EXPIRE")) {
+                                  s = "EXPIRÉ";
+                                  couleur = ROUGE;
+                                  d = "Ton abonnement est terminé. Contacte ton revendeur pour renouveler.";
+                                  e = "Expiré le " + j.optString("expire");
+                              } else {
+                                  s = "TOKEN INVALIDE";
+                                  couleur = ROUGE;
+                                  d = "Ce token est incorrect ou ne correspond pas à cet appareil.";
+                              }
+                          } catch (Exception ex) {
+                              s = "HORS LIGNE";
+                              couleur = ORANGE;
+                              d = "Serveur injoignable. Vérifie ta connexion.";
+                          }
+                          afficher(s, couleur, d, e);
+                      }
+                  }).start();
+              }
+
               @Override
               protected void onCreate(Bundle b) {
                   super.onCreate(b);
-                  final String id = Settings.Secure.getString(getContentResolver(), Settings.Secure.ANDROID_ID);
-                  final SharedPreferences sp = getSharedPreferences("app", MODE_PRIVATE);
-                  LinearLayout l = new LinearLayout(this);
-                  l.setOrientation(LinearLayout.VERTICAL);
-                  l.setPadding(40, 60, 40, 40);
-                  TextView t = new TextView(this);
-                  t.setText("Ton ID appareil :\n" + id);
-                  t.setTextSize(18);
-                  Button copy = new Button(this);
-                  copy.setText("Copier mon ID");
-                  final EditText tok = new EditText(this);
+                  getWindow().setStatusBarColor(FOND);
+                  id = Settings.Secure.getString(getContentResolver(), Settings.Secure.ANDROID_ID);
+                  sp = getSharedPreferences("app", MODE_PRIVATE);
+
+                  ScrollView sv = new ScrollView(this);
+                  sv.setBackgroundColor(FOND);
+                  LinearLayout racine = new LinearLayout(this);
+                  racine.setOrientation(LinearLayout.VERTICAL);
+                  racine.setPadding(dp(20), dp(30), dp(20), dp(30));
+                  sv.addView(racine);
+
+                  LinearLayout haut = new LinearLayout(this);
+                  haut.setOrientation(LinearLayout.HORIZONTAL);
+                  haut.setGravity(Gravity.CENTER_VERTICAL);
+                  ImageView logo = new ImageView(this);
+                  logo.setImageResource(R.drawable.ic_logo);
+                  haut.addView(logo, new LinearLayout.LayoutParams(dp(60), dp(60)));
+                  LinearLayout titres = new LinearLayout(this);
+                  titres.setOrientation(LinearLayout.VERTICAL);
+                  titres.setPadding(dp(14), 0, 0, 0);
+                  titres.addView(texte("RAIJI NET", 26, Color.WHITE, true));
+                  titres.addView(texte("Ta connexion, simplement", 14, GRIS, false));
+                  haut.addView(titres);
+                  racine.addView(haut);
+
+                  LinearLayout c1 = carte();
+                  c1.addView(texte("MON ABONNEMENT", 12, GRIS, true));
+                  statut = texte("AUCUN TOKEN", 28, ORANGE, true);
+                  detail = texte("", 16, Color.WHITE, false);
+                  expire = texte("", 14, GRIS, false);
+                  c1.addView(statut);
+                  c1.addView(detail);
+                  c1.addView(expire);
+                  racine.addView(c1);
+
+                  LinearLayout c2 = carte();
+                  c2.addView(texte("MON TOKEN", 12, GRIS, true));
+                  tok = new EditText(this);
                   tok.setHint("Colle ton token ici");
+                  tok.setHintTextColor(GRIS);
+                  tok.setTextColor(Color.WHITE);
+                  tok.setTextSize(14);
+                  tok.setMinLines(2);
+                  tok.setBackground(fond(FOND, 10));
+                  tok.setPadding(dp(12), dp(10), dp(12), dp(10));
                   tok.setText(sp.getString("token", ""));
-                  Button save = new Button(this);
-                  save.setText("Importer le token");
-                  final TextView st = new TextView(this);
-                  st.setTextSize(20);
-                  copy.setOnClickListener(new View.OnClickListener() {
+                  c2.addView(tok);
+                  Button activer = bouton("Activer le token");
+                  c2.addView(activer);
+                  racine.addView(c2);
+
+                  LinearLayout c3 = carte();
+                  c3.addView(texte("MON ID APPAREIL", 12, GRIS, true));
+                  TextView idTxt = texte(id, 15, Color.WHITE, false);
+                  idTxt.setTextIsSelectable(true);
+                  c3.addView(idTxt);
+                  c3.addView(texte("Envoie cet ID à ton revendeur pour recevoir ton token.", 13, GRIS, false));
+                  Button copier = bouton("Copier mon ID");
+                  c3.addView(copier);
+                  racine.addView(c3);
+
+                  setContentView(sv);
+
+                  copier.setOnClickListener(new View.OnClickListener() {
                       public void onClick(View v) {
                           ClipboardManager cm = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
                           cm.setPrimaryClip(ClipData.newPlainText("id", id));
-                          Toast.makeText(MainActivity.this, "ID copie", Toast.LENGTH_SHORT).show();
+                          Toast.makeText(MainActivity.this, "ID copié", Toast.LENGTH_SHORT).show();
                       }
                   });
-                  save.setOnClickListener(new View.OnClickListener() {
+                  activer.setOnClickListener(new View.OnClickListener() {
                       public void onClick(View v) {
-                          final String token = tok.getText().toString().trim();
+                          String token = tok.getText().toString().trim();
                           sp.edit().putString("token", token).apply();
-                          st.setText("Verification...");
-                          new Thread(new Runnable() {
-                              public void run() {
-                                  String res;
-                                  try {
-                                      String u = SERVEUR + "/verifier?device=" + URLEncoder.encode(id, "UTF-8") + "&token=" + URLEncoder.encode(token, "UTF-8");
-                                      HttpURLConnection c = (HttpURLConnection) new URL(u).openConnection();
-                                      c.setConnectTimeout(5000);
-                                      c.setReadTimeout(5000);
-                                      BufferedReader r = new BufferedReader(new InputStreamReader(c.getInputStream()));
-                                      res = r.readLine();
-                                  } catch (Exception e) {
-                                      res = "Serveur injoignable : " + e.getMessage();
-                                  }
-                                  final String out = res;
-                                  runOnUiThread(new Runnable() {
-                                      public void run() { st.setText(out); }
-                                  });
-                              }
-                          }).start();
+                          verifier(token);
                       }
                   });
-                  l.addView(t); l.addView(copy); l.addView(tok); l.addView(save); l.addView(st);
-                  setContentView(l);
+
+                  verifier(sp.getString("token", ""));
               }
           }
           EOF
@@ -132,5 +313,5 @@ jobs:
         run: gradle assembleDebug --no-daemon
       - uses: actions/upload-artifact@v4
         with:
-          name: mini-app-apk
+          name: raiji-net-apk
           path: app/build/outputs/apk/debug/app-debug.apk

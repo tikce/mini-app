@@ -40,8 +40,8 @@ jobs:
                   applicationId 'com.raiji.test'
                   minSdk 21
                   targetSdk 34
-                  versionCode 2
-                  versionName '1.1'
+                  versionCode 3
+                  versionName '1.2'
               }
           }
           EOF
@@ -95,15 +95,15 @@ jobs:
           EOF
           cat > app/src/main/java/com/raiji/test/MainActivity.java << 'EOF'
           package com.raiji.test;
+          import android.animation.ValueAnimator;
           import android.app.Activity;
           import android.content.*;
-          import android.graphics.Color;
-          import android.graphics.Typeface;
+          import android.graphics.*;
           import android.graphics.drawable.GradientDrawable;
           import android.os.Bundle;
           import android.provider.Settings;
-          import android.view.Gravity;
-          import android.view.View;
+          import android.view.*;
+          import android.view.animation.DecelerateInterpolator;
           import android.widget.*;
           import org.json.JSONObject;
           import java.io.*;
@@ -111,16 +111,19 @@ jobs:
 
           public class MainActivity extends Activity {
               static final String SERVEUR = "http://127.0.0.1:8080";
-              static final int FOND = Color.parseColor("#0B1F3A");
-              static final int CARTE = Color.parseColor("#14305A");
+              static final int FOND1 = Color.parseColor("#071428");
+              static final int FOND2 = Color.parseColor("#0D2A54");
+              static final int BORD = Color.parseColor("#1F4580");
               static final int VERT = Color.parseColor("#22D3A6");
+              static final int BLEU = Color.parseColor("#18B6E0");
               static final int ROUGE = Color.parseColor("#FF6B6B");
               static final int ORANGE = Color.parseColor("#FFB020");
               static final int GRIS = Color.parseColor("#9FB3CC");
 
               String id;
               SharedPreferences sp;
-              TextView statut, detail, expire;
+              TextView pilule, message, expire;
+              Anneau anneau;
               EditText tok;
 
               int dp(int v) { return (int) (v * getResources().getDisplayMetrics().density); }
@@ -132,13 +135,16 @@ jobs:
                   return g;
               }
 
-              LinearLayout carte() {
+              LinearLayout carte(int c1, int c2) {
                   LinearLayout c = new LinearLayout(this);
                   c.setOrientation(LinearLayout.VERTICAL);
-                  c.setBackground(fond(CARTE, 16));
-                  c.setPadding(dp(18), dp(16), dp(18), dp(16));
+                  GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{c1, c2});
+                  g.setCornerRadius(dp(22));
+                  g.setStroke(dp(1), BORD);
+                  c.setBackground(g);
+                  c.setPadding(dp(20), dp(18), dp(20), dp(20));
                   LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
-                  lp.topMargin = dp(14);
+                  lp.topMargin = dp(16);
                   c.setLayoutParams(lp);
                   return c;
               }
@@ -152,42 +158,146 @@ jobs:
                   return t;
               }
 
-              Button bouton(String s) {
+              void presse(View v) {
+                  v.setOnTouchListener(new View.OnTouchListener() {
+                      public boolean onTouch(View view, MotionEvent e) {
+                          int a = e.getAction();
+                          if (a == MotionEvent.ACTION_DOWN) {
+                              view.animate().scaleX(0.96f).scaleY(0.96f).setDuration(90).start();
+                          } else if (a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL) {
+                              view.animate().scaleX(1f).scaleY(1f).setDuration(120).start();
+                          }
+                          return false;
+                      }
+                  });
+              }
+
+              Button bouton(String s, boolean plein) {
                   Button b = new Button(this);
                   b.setText(s);
                   b.setAllCaps(false);
-                  b.setTextColor(FOND);
                   b.setTextSize(16);
-                  b.setBackground(fond(VERT, 12));
-                  LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, dp(48));
-                  lp.topMargin = dp(10);
-                  b.setLayoutParams(lp);
+                  b.setTypeface(null, Typeface.BOLD);
+                  GradientDrawable g;
+                  if (plein) {
+                      g = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, new int[]{VERT, BLEU});
+                      b.setTextColor(FOND1);
+                  } else {
+                      g = new GradientDrawable();
+                      g.setColor(Color.TRANSPARENT);
+                      g.setStroke(dp(2), VERT);
+                      b.setTextColor(VERT);
+                  }
+                  g.setCornerRadius(dp(14));
+                  b.setBackground(g);
+                  presse(b);
                   return b;
               }
 
-              void afficher(final String s, final int couleur, final String d, final String e) {
+              LinearLayout ligneBoutons(Button gauche, Button droite) {
+                  LinearLayout l = new LinearLayout(this);
+                  l.setOrientation(LinearLayout.HORIZONTAL);
+                  LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+                  lp.topMargin = dp(14);
+                  l.setLayoutParams(lp);
+                  LinearLayout.LayoutParams a = new LinearLayout.LayoutParams(0, dp(50), 1f);
+                  a.rightMargin = dp(6);
+                  LinearLayout.LayoutParams c = new LinearLayout.LayoutParams(0, dp(50), 1f);
+                  c.leftMargin = dp(6);
+                  l.addView(gauche, a);
+                  l.addView(droite, c);
+                  return l;
+              }
+
+              class Anneau extends View {
+                  Paint pFond = new Paint(Paint.ANTI_ALIAS_FLAG);
+                  Paint pArc = new Paint(Paint.ANTI_ALIAS_FLAG);
+                  Paint pGrand = new Paint(Paint.ANTI_ALIAS_FLAG);
+                  Paint pPetit = new Paint(Paint.ANTI_ALIAS_FLAG);
+                  RectF r = new RectF();
+                  float progres = 0f;
+                  int nombre = -1;
+                  String petit = "";
+                  ValueAnimator anim;
+
+                  Anneau(Context ctx) {
+                      super(ctx);
+                      pFond.setStyle(Paint.Style.STROKE);
+                      pFond.setStrokeWidth(dp(14));
+                      pFond.setColor(Color.parseColor("#1B3A6B"));
+                      pArc.setStyle(Paint.Style.STROKE);
+                      pArc.setStrokeWidth(dp(14));
+                      pArc.setStrokeCap(Paint.Cap.ROUND);
+                      pArc.setColor(VERT);
+                      pGrand.setTextAlign(Paint.Align.CENTER);
+                      pGrand.setTextSize(dp(56));
+                      pGrand.setTypeface(Typeface.DEFAULT_BOLD);
+                      pGrand.setColor(Color.WHITE);
+                      pPetit.setTextAlign(Paint.Align.CENTER);
+                      pPetit.setTextSize(dp(15));
+                      pPetit.setColor(GRIS);
+                  }
+
+                  void animer(final float ratio, final int jours, String petitTxt, int couleur) {
+                      petit = petitTxt;
+                      pArc.setColor(couleur);
+                      if (anim != null) anim.cancel();
+                      if (jours < 0) {
+                          progres = 0f;
+                          nombre = -1;
+                          invalidate();
+                          return;
+                      }
+                      anim = ValueAnimator.ofFloat(0f, 1f);
+                      anim.setDuration(900);
+                      anim.setInterpolator(new DecelerateInterpolator());
+                      anim.addUpdateListener(new ValueAnimator.AnimatorUpdateListener() {
+                          public void onAnimationUpdate(ValueAnimator a) {
+                              float f = (Float) a.getAnimatedValue();
+                              progres = ratio * f;
+                              nombre = Math.round(jours * f);
+                              invalidate();
+                          }
+                      });
+                      anim.start();
+                  }
+
+                  @Override
+                  protected void onDraw(Canvas canvas) {
+                      float cx = getWidth() / 2f;
+                      float cy = getHeight() / 2f;
+                      float rad = Math.min(getWidth(), getHeight()) / 2f - dp(14);
+                      r.set(cx - rad, cy - rad, cx + rad, cy + rad);
+                      canvas.drawArc(r, 0, 360, false, pFond);
+                      if (progres > 0f) canvas.drawArc(r, -90, 360f * progres, false, pArc);
+                      String g = nombre < 0 ? "—" : String.valueOf(nombre);
+                      canvas.drawText(g, cx, cy + dp(10), pGrand);
+                      canvas.drawText(petit, cx, cy + dp(42), pPetit);
+                  }
+              }
+
+              void afficher(final String badge, final int couleur, final int jours, final float ratio,
+                            final String petit, final String msg, final String exp) {
                   runOnUiThread(new Runnable() {
                       public void run() {
-                          statut.setText(s);
-                          statut.setTextColor(couleur);
-                          detail.setText(d);
-                          expire.setText(e);
+                          pilule.setText(badge);
+                          pilule.setTextColor(couleur);
+                          pilule.setBackground(fond(Color.argb(46, Color.red(couleur), Color.green(couleur), Color.blue(couleur)), 20));
+                          anneau.animer(ratio, jours, petit, couleur);
+                          message.setText(msg);
+                          expire.setText(exp);
                       }
                   });
               }
 
               void verifier(final String token) {
                   if (token.length() == 0) {
-                      afficher("AUCUN TOKEN", ORANGE, "Colle ton token ci-dessous pour activer ton accès.", "");
+                      afficher("EN ATTENTE", ORANGE, -1, 0f, "", "Colle ton token pour activer ton accès.", "");
                       return;
                   }
-                  afficher("Vérification...", GRIS, "", "");
+                  afficher("VÉRIFICATION", GRIS, -1, 0f, "", "", "");
                   new Thread(new Runnable() {
                       public void run() {
-                          String s = "";
-                          String d = "";
-                          String e = "";
-                          int couleur = GRIS;
                           try {
                               String u = SERVEUR + "/verifier?device=" + URLEncoder.encode(id, "UTF-8")
                                       + "&token=" + URLEncoder.encode(token, "UTF-8");
@@ -198,44 +308,52 @@ jobs:
                               JSONObject j = new JSONObject(r.readLine());
                               String st = j.optString("statut");
                               if (st.equals("VALIDE")) {
-                                  s = "ACTIF";
-                                  couleur = VERT;
-                                  d = j.optInt("jours_restants") + " jour(s) restant(s)";
+                                  int jours = j.optInt("jours_restants");
+                                  int total = Math.max(1, j.optInt("total", 30));
+                                  float ratio = Math.min(1f, jours / (float) total);
                                   String nom = j.optString("nom", "");
-                                  if (nom.length() > 0) d = "Bonjour " + nom + "\n" + d;
-                                  e = "Expire le " + j.optString("expire");
+                                  String msg = nom.length() > 0 ? "Bonjour " + nom : "Abonnement actif";
+                                  int couleur = jours <= 3 ? ORANGE : VERT;
+                                  if (jours <= 3) msg += "\nPense à renouveler bientôt.";
+                                  afficher("● ACTIF", couleur, jours, ratio,
+                                          jours <= 1 ? "jour restant" : "jours restants",
+                                          msg, "Expire le " + j.optString("expire"));
                               } else if (st.equals("EXPIRE")) {
-                                  s = "EXPIRÉ";
-                                  couleur = ROUGE;
-                                  d = "Ton abonnement est terminé. Contacte ton revendeur pour renouveler.";
-                                  e = "Expiré le " + j.optString("expire");
+                                  afficher("EXPIRÉ", ROUGE, 0, 0f, "expiré",
+                                          "Ton abonnement est terminé.\nContacte ton revendeur pour renouveler.",
+                                          "Expiré le " + j.optString("expire"));
                               } else {
-                                  s = "TOKEN INVALIDE";
-                                  couleur = ROUGE;
-                                  d = "Ce token est incorrect ou ne correspond pas à cet appareil.";
+                                  afficher("TOKEN INVALIDE", ROUGE, -1, 0f, "",
+                                          "Ce token est incorrect ou ne correspond pas à cet appareil.", "");
                               }
                           } catch (Exception ex) {
-                              s = "HORS LIGNE";
-                              couleur = ORANGE;
-                              d = "Serveur injoignable. Vérifie ta connexion.";
+                              afficher("HORS LIGNE", ORANGE, -1, 0f, "",
+                                      "Serveur injoignable. Vérifie ta connexion.", "");
                           }
-                          afficher(s, couleur, d, e);
                       }
                   }).start();
+              }
+
+              void activer() {
+                  String token = tok.getText().toString().trim();
+                  sp.edit().putString("token", token).apply();
+                  verifier(token);
               }
 
               @Override
               protected void onCreate(Bundle b) {
                   super.onCreate(b);
-                  getWindow().setStatusBarColor(FOND);
+                  getWindow().setStatusBarColor(FOND1);
+                  getWindow().setNavigationBarColor(FOND2);
                   id = Settings.Secure.getString(getContentResolver(), Settings.Secure.ANDROID_ID);
                   sp = getSharedPreferences("app", MODE_PRIVATE);
 
                   ScrollView sv = new ScrollView(this);
-                  sv.setBackgroundColor(FOND);
+                  sv.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{FOND1, FOND2}));
+                  sv.setFillViewport(true);
                   LinearLayout racine = new LinearLayout(this);
                   racine.setOrientation(LinearLayout.VERTICAL);
-                  racine.setPadding(dp(20), dp(30), dp(20), dp(30));
+                  racine.setPadding(dp(20), dp(32), dp(20), dp(28));
                   sv.addView(racine);
 
                   LinearLayout haut = new LinearLayout(this);
@@ -243,75 +361,52 @@ jobs:
                   haut.setGravity(Gravity.CENTER_VERTICAL);
                   ImageView logo = new ImageView(this);
                   logo.setImageResource(R.drawable.ic_logo);
-                  haut.addView(logo, new LinearLayout.LayoutParams(dp(60), dp(60)));
+                  haut.addView(logo, new LinearLayout.LayoutParams(dp(56), dp(56)));
                   LinearLayout titres = new LinearLayout(this);
                   titres.setOrientation(LinearLayout.VERTICAL);
                   titres.setPadding(dp(14), 0, 0, 0);
-                  titres.addView(texte("RAIJI NET", 26, Color.WHITE, true));
+                  TextView nomApp = texte("RAIJI NET", 24, Color.WHITE, true);
+                  nomApp.setLetterSpacing(0.1f);
+                  titres.addView(nomApp);
                   titres.addView(texte("Ta connexion, simplement", 14, GRIS, false));
                   haut.addView(titres);
                   racine.addView(haut);
 
-                  LinearLayout c1 = carte();
+                  LinearLayout c1 = carte(Color.parseColor("#17407A"), Color.parseColor("#0F2748"));
+                  c1.setGravity(Gravity.CENTER_HORIZONTAL);
                   c1.addView(texte("MON ABONNEMENT", 12, GRIS, true));
-                  statut = texte("AUCUN TOKEN", 28, ORANGE, true);
-                  detail = texte("", 16, Color.WHITE, false);
+                  pilule = texte("", 13, GRIS, true);
+                  pilule.setPadding(dp(14), dp(6), dp(14), dp(6));
+                  LinearLayout.LayoutParams lpPilule = new LinearLayout.LayoutParams(-2, -2);
+                  lpPilule.topMargin = dp(12);
+                  c1.addView(pilule, lpPilule);
+                  anneau = new Anneau(this);
+                  LinearLayout.LayoutParams lpAnneau = new LinearLayout.LayoutParams(dp(230), dp(230));
+                  lpAnneau.topMargin = dp(8);
+                  c1.addView(anneau, lpAnneau);
+                  message = texte("", 17, Color.WHITE, true);
+                  message.setGravity(Gravity.CENTER);
+                  c1.addView(message);
                   expire = texte("", 14, GRIS, false);
-                  c1.addView(statut);
-                  c1.addView(detail);
+                  expire.setGravity(Gravity.CENTER);
+                  expire.setPadding(0, dp(4), 0, 0);
                   c1.addView(expire);
                   racine.addView(c1);
 
-                  LinearLayout c2 = carte();
+                  LinearLayout c2 = carte(Color.parseColor("#102B52"), Color.parseColor("#0C2142"));
                   c2.addView(texte("MON TOKEN", 12, GRIS, true));
                   tok = new EditText(this);
                   tok.setHint("Colle ton token ici");
                   tok.setHintTextColor(GRIS);
                   tok.setTextColor(Color.WHITE);
-                  tok.setTextSize(14);
+                  tok.setTextSize(13);
+                  tok.setTypeface(Typeface.MONOSPACE);
                   tok.setMinLines(2);
-                  tok.setBackground(fond(FOND, 10));
-                  tok.setPadding(dp(12), dp(10), dp(12), dp(10));
+                  tok.setBackground(fond(Color.parseColor("#081A33"), 12));
+                  tok.setPadding(dp(14), dp(12), dp(14), dp(12));
                   tok.setText(sp.getString("token", ""));
-                  c2.addView(tok);
-                  Button activer = bouton("Activer le token");
-                  c2.addView(activer);
-                  racine.addView(c2);
-
-                  LinearLayout c3 = carte();
-                  c3.addView(texte("MON ID APPAREIL", 12, GRIS, true));
-                  TextView idTxt = texte(id, 15, Color.WHITE, false);
-                  idTxt.setTextIsSelectable(true);
-                  c3.addView(idTxt);
-                  c3.addView(texte("Envoie cet ID à ton revendeur pour recevoir ton token.", 13, GRIS, false));
-                  Button copier = bouton("Copier mon ID");
-                  c3.addView(copier);
-                  racine.addView(c3);
-
-                  setContentView(sv);
-
-                  copier.setOnClickListener(new View.OnClickListener() {
-                      public void onClick(View v) {
-                          ClipboardManager cm = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
-                          cm.setPrimaryClip(ClipData.newPlainText("id", id));
-                          Toast.makeText(MainActivity.this, "ID copié", Toast.LENGTH_SHORT).show();
-                      }
-                  });
-                  activer.setOnClickListener(new View.OnClickListener() {
-                      public void onClick(View v) {
-                          String token = tok.getText().toString().trim();
-                          sp.edit().putString("token", token).apply();
-                          verifier(token);
-                      }
-                  });
-
-                  verifier(sp.getString("token", ""));
-              }
-          }
-          EOF
-      - name: Compiler
-        run: gradle assembleDebug --no-daemon
-      - uses: actions/upload-artifact@v4
-        with:
-          name: raiji-net-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
+                  LinearLayout.LayoutParams lpTok = new LinearLayout.LayoutParams(-1, -2);
+                  lpTok.topMargin = dp(10);
+                  c2.addView(tok, lpTok);
+                  Button coller = bouton("Coller", false);
+                  Button activ

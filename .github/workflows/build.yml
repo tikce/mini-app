@@ -411,3 +411,84 @@ jobs:
                   lpTok.topMargin = dp(10);
                   c2.addView(tok, lpTok);
                   Button coller = bouton("Coller", false);
+                            Button activer = bouton("Activer", true);
+                  c2.addView(ligneBoutons(coller, activer));
+                  racine.addView(c2);
+
+                  LinearLayout c3 = carte(Color.parseColor("#102B52"), Color.parseColor("#0C2142"));
+                  c3.addView(texte("MON ID APPAREIL", 12, GRIS, true));
+                  TextView idTxt = texte(id, 18, Color.WHITE, true);
+                  idTxt.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
+                  idTxt.setTextIsSelectable(true);
+                  idTxt.setPadding(0, dp(8), 0, dp(4));
+                  c3.addView(idTxt);
+                  c3.addView(texte("Envoie cet ID à ton revendeur pour recevoir ton token.", 13, GRIS, false));
+                  Button copier = bouton("Copier", false);
+                  Button envoyer = bouton("Envoyer", true);
+                  c3.addView(ligneBoutons(copier, envoyer));
+                  racine.addView(c3);
+
+                  TextView pied = texte("Raiji Net · v1.2", 12, Color.parseColor("#5F7A9C"), false);
+                  pied.setGravity(Gravity.CENTER);
+                  pied.setPadding(0, dp(24), 0, 0);
+                  racine.addView(pied);
+
+                  setContentView(sv);
+
+                  View[] cartes = new View[]{c1, c2, c3};
+                  for (int i = 0; i < cartes.length; i++) {
+                      cartes[i].setAlpha(0f);
+                      cartes[i].setTranslationY(dp(28));
+                      cartes[i].animate().alpha(1f).translationY(0f).setStartDelay(100L * i).setDuration(450).start();
+                  }
+
+                  coller.setOnClickListener(new View.OnClickListener() {
+                      public void onClick(View v) {
+                          ClipboardManager cm = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+                          if (cm.hasPrimaryClip() && cm.getPrimaryClip().getItemCount() > 0) {
+                              CharSequence t = cm.getPrimaryClip().getItemAt(0).coerceToText(MainActivity.this);
+                              tok.setText(t.toString().trim());
+                          } else {
+                              Toast.makeText(MainActivity.this, "Rien à coller", Toast.LENGTH_SHORT).show();
+                          }
+                      }
+                  });
+                  activer.setOnClickListener(new View.OnClickListener() {
+                      public void onClick(View v) { activer(); }
+                  });
+                  copier.setOnClickListener(new View.OnClickListener() {
+                      public void onClick(View v) {
+                          ClipboardManager cm = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+                          cm.setPrimaryClip(ClipData.newPlainText("id", id));
+                          Toast.makeText(MainActivity.this, "ID copié", Toast.LENGTH_SHORT).show();
+                      }
+                  });
+                  envoyer.setOnClickListener(new View.OnClickListener() {
+                      public void onClick(View v) {
+                          Intent i = new Intent(Intent.ACTION_SEND);
+                          i.setType("text/plain");
+                          i.putExtra(Intent.EXTRA_TEXT, "Mon ID Raiji Net : " + id);
+                          startActivity(Intent.createChooser(i, "Envoyer à mon revendeur"));
+                      }
+                  });
+              }
+
+              @Override
+              protected void onResume() {
+                  super.onResume();
+                  verifier(sp.getString("token", ""));
+              }
+          }
+          EOF
+      - name: Compiler
+        run: gradle assembleDebug --no-daemon
+      - uses: actions/upload-artifact@v4
+        with:
+          name: raiji-net-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
+      - name: Publier la release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ github.run_number }}
+          name: Raiji Net v${{ github.run_number }}
+          files: app/build/outputs/apk/debug/app-debug.apk

@@ -1,0 +1,136 @@
+name: Build APK
+on:
+  push:
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.9
+      - name: Creer le projet
+        run: |
+          mkdir -p app/src/main/java/com/raiji/test
+          cat > settings.gradle << 'EOF'
+          pluginManagement {
+              repositories { google(); mavenCentral(); gradlePluginPortal() }
+          }
+          dependencyResolutionManagement {
+              repositories { google(); mavenCentral() }
+          }
+          rootProject.name = 'MiniApp'
+          include ':app'
+          EOF
+          cat > build.gradle << 'EOF'
+          plugins { id 'com.android.application' version '8.5.2' apply false }
+          EOF
+          cat > app/build.gradle << 'EOF'
+          plugins { id 'com.android.application' }
+          android {
+              namespace 'com.raiji.test'
+              compileSdk 34
+              defaultConfig {
+                  applicationId 'com.raiji.test'
+                  minSdk 21
+                  targetSdk 34
+                  versionCode 1
+                  versionName '1.0'
+              }
+          }
+          EOF
+          cat > app/src/main/AndroidManifest.xml << 'EOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+              <uses-permission android:name="android.permission.INTERNET"/>
+              <application android:label="Mini App Raiji" android:usesCleartextTraffic="true" android:theme="@android:style/Theme.DeviceDefault.Light">
+                  <activity android:name=".MainActivity" android:exported="true">
+                      <intent-filter>
+                          <action android:name="android.intent.action.MAIN"/>
+                          <category android:name="android.intent.category.LAUNCHER"/>
+                      </intent-filter>
+                  </activity>
+              </application>
+          </manifest>
+          EOF
+          cat > app/src/main/java/com/raiji/test/MainActivity.java << 'EOF'
+          package com.raiji.test;
+          import android.app.Activity;
+          import android.content.*;
+          import android.os.Bundle;
+          import android.provider.Settings;
+          import android.view.View;
+          import android.widget.*;
+          import java.io.*;
+          import java.net.*;
+          public class MainActivity extends Activity {
+              static final String SERVEUR = "http://127.0.0.1:8080";
+              @Override
+              protected void onCreate(Bundle b) {
+                  super.onCreate(b);
+                  final String id = Settings.Secure.getString(getContentResolver(), Settings.Secure.ANDROID_ID);
+                  final SharedPreferences sp = getSharedPreferences("app", MODE_PRIVATE);
+                  LinearLayout l = new LinearLayout(this);
+                  l.setOrientation(LinearLayout.VERTICAL);
+                  l.setPadding(40, 60, 40, 40);
+                  TextView t = new TextView(this);
+                  t.setText("Ton ID appareil :\n" + id);
+                  t.setTextSize(18);
+                  Button copy = new Button(this);
+                  copy.setText("Copier mon ID");
+                  final EditText tok = new EditText(this);
+                  tok.setHint("Colle ton token ici");
+                  tok.setText(sp.getString("token", ""));
+                  Button save = new Button(this);
+                  save.setText("Importer le token");
+                  final TextView st = new TextView(this);
+                  st.setTextSize(20);
+                  copy.setOnClickListener(new View.OnClickListener() {
+                      public void onClick(View v) {
+                          ClipboardManager cm = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+                          cm.setPrimaryClip(ClipData.newPlainText("id", id));
+                          Toast.makeText(MainActivity.this, "ID copie", Toast.LENGTH_SHORT).show();
+                      }
+                  });
+                  save.setOnClickListener(new View.OnClickListener() {
+                      public void onClick(View v) {
+                          final String token = tok.getText().toString().trim();
+                          sp.edit().putString("token", token).apply();
+                          st.setText("Verification...");
+                          new Thread(new Runnable() {
+                              public void run() {
+                                  String res;
+                                  try {
+                                      String u = SERVEUR + "/verifier?device=" + URLEncoder.encode(id, "UTF-8") + "&token=" + URLEncoder.encode(token, "UTF-8");
+                                      HttpURLConnection c = (HttpURLConnection) new URL(u).openConnection();
+                                      c.setConnectTimeout(5000);
+                                      c.setReadTimeout(5000);
+                                      BufferedReader r = new BufferedReader(new InputStreamReader(c.getInputStream()));
+                                      res = r.readLine();
+                                  } catch (Exception e) {
+                                      res = "Serveur injoignable : " + e.getMessage();
+                                  }
+                                  final String out = res;
+                                  runOnUiThread(new Runnable() {
+                                      public void run() { st.setText(out); }
+                                  });
+                              }
+                          }).start();
+                      }
+                  });
+                  l.addView(t); l.addView(copy); l.addView(tok); l.addView(save); l.addView(st);
+                  setContentView(l);
+              }
+          }
+          EOF
+      - name: Compiler
+        run: gradle assembleDebug --no-daemon
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mini-app-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
